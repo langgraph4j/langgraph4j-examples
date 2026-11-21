@@ -11,10 +11,10 @@ import static java.util.Objects.requireNonNull;
 /**
  * Router for user queries to the most relevant datasource.
  */
-public record QuestionRouter( ChatModel chatModel ) implements Function<String, QuestionRouter.Type> {
+public record QuestionRouter(AdaptiveRag.Model model) implements Function<String, QuestionRouter.Type> {
 
     public QuestionRouter {
-        requireNonNull(chatModel, "chatModel must not be null");
+        requireNonNull(model, "model must not be null");
     }
 
     public enum Type {
@@ -63,7 +63,7 @@ public record QuestionRouter( ChatModel chatModel ) implements Function<String, 
     @Override
     public Type apply(String question) {
 
-        Service extractor = AiServices.create(Service.class, chatModel);
+        Service extractor = AiServices.create(Service.class, model.chatModel());
 
         Result ds = extractor.invoke(question);
         return ds.datasource;

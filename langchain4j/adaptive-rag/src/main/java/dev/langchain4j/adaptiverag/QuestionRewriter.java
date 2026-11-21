@@ -16,10 +16,10 @@ import static java.util.Objects.requireNonNull;
  * It uses an AI language model to rephrase input questions based on semantic intent and meaning.
  *
  */
-public record QuestionRewriter( ChatModel chatModel ) implements Function<String, String> {
+public record QuestionRewriter(AdaptiveRag.Model model) implements Function<String, String> {
 
     public QuestionRewriter {
-        requireNonNull(chatModel, "chatModel must not be null");
+        requireNonNull(model, "model must not be null");
     }
 
     /**
@@ -56,7 +56,7 @@ public record QuestionRewriter( ChatModel chatModel ) implements Function<String
     @Override
     public String apply(String question) {
 
-        LLMService service = AiServices.create(LLMService.class, chatModel);
+        LLMService service = AiServices.create(LLMService.class, model.chatModel());
 
         PromptTemplate template = PromptTemplate.from("Here is the initial question: \n\n {{question}} \n Formulate an improved question.");
 

@@ -1,11 +1,14 @@
 package dev.langchain4j.adaptiverag;
 import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.service.AiServices;
+import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.UserMessage;
 import dev.langchain4j.service.V;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 
 import static java.util.Objects.requireNonNull;
@@ -14,10 +17,10 @@ import static java.util.Objects.requireNonNull;
  * This class provides a service for generating answers to questions using natural language processing.
  * It implements the {@link BiFunction} interface to process question and context inputs and produce an answer.
  */
-public record Generation(ChatModel chatModel)  implements BiFunction<String, List<String>, String> {
+public record Generation(AdaptiveRag.Model model)  implements BiFunction<String, List<String>, String> {
 
     public Generation {
-        requireNonNull(chatModel, "chatModel must not be null");
+        requireNonNull(model, "model must not be null");
     }
     /**
      * Interface for service implementation that provides capabilities to answer questions based on given context.
@@ -40,7 +43,7 @@ public record Generation(ChatModel chatModel)  implements BiFunction<String, Lis
                 "Question: {{question}} \n" +
                 "Context: {{context}} \n" +
                 "Answer:")
-        String invoke(@V("question") String question, @V("context") List<String> context );
+        TokenStream invoke(@V("question") String question, @V("context") List<String> context );
     }
 
     /**
@@ -52,10 +55,16 @@ public record Generation(ChatModel chatModel)  implements BiFunction<String, Lis
      */
     public String apply( String question, List<String> context) {
 
+        final var service = AiServices.create(Service.class, model.streamingChatModel());
+        final var tokenStream = service.invoke( question, context );
 
-        Service service = AiServices.create(Service.class, chatModel);
+        CompletableFuture<ChatResponse> futureResponse = new CompletableFuture<>();
+        tokenStream
+                .onError(futureResponse::completeExceptionally)
+                .onCompleteResponse(futureResponse::complete)
+                .start();
 
-        return service.invoke( question, context ); // service
+        return futureResponse.thenApply( r -> r.aiMessage().text() ).join();
     }
 
 }

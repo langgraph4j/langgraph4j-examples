@@ -18,10 +18,10 @@ import static java.util.Objects.requireNonNull;
  * This class relies on external services for processing and grading documents, making it dependent
  * on network availability and the stability of the used API.
  */
-public record RetrievalGrader(ChatModel chatModel) implements Function<RetrievalGrader.Arguments, RetrievalGrader.Score> {
+public record RetrievalGrader(AdaptiveRag.Model model) implements Function<RetrievalGrader.Arguments, RetrievalGrader.Score> {
 
     public RetrievalGrader {
-        requireNonNull(chatModel, "chatModel must not be null");
+        requireNonNull(model, "model must not be null");
     }
     /**
      * A static class that represents a score in a binary format.
@@ -76,9 +76,7 @@ public record RetrievalGrader(ChatModel chatModel) implements Function<Retrieval
     @Override
     public Score apply(Arguments args ) {
 
-
-
-        Service service = AiServices.create(Service.class, chatModel);
+        Service service = AiServices.create(Service.class, model.chatModel());
 
         Prompt prompt = StructuredPromptProcessor.toPrompt(args);
 

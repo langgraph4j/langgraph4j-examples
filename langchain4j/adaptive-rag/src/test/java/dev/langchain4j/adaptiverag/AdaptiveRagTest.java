@@ -3,8 +3,8 @@ package dev.langchain4j.adaptiverag;
 import dev.langchain4j.DotEnvConfig;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
-import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.ollama.OllamaChatModel;
+import dev.langchain4j.model.ollama.OllamaStreamingChatModel;
 import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
 import dev.langchain4j.rag.content.Content;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
@@ -35,15 +35,24 @@ public class AdaptiveRagTest {
         DotEnvConfig.load();
     }
 
-    private final ChatModel chatModel = OllamaChatModel.builder()
-            .baseUrl("http://localhost:11434")
-            .modelName( "qwen3.5" )
-            .timeout(Duration.ofMinutes(2))
-            .logRequests(true)
-                .logResponses(true)
-                .maxRetries(2)
-                .temperature(0.0)
-                .build();
+    private final AdaptiveRag.Model model = new AdaptiveRag.Model(
+            OllamaChatModel.builder()
+                    .baseUrl("http://localhost:11434")
+                    .modelName( "qwen3.5" )
+                    .timeout(Duration.ofMinutes(2))
+                    .logRequests(true)
+                    .logResponses(true)
+                    .maxRetries(2)
+                    .temperature(0.0)
+                    .build(),
+            OllamaStreamingChatModel.builder()
+                    .baseUrl("http://localhost:11434")
+                    .modelName( "qwen3.5" )
+                    .timeout(Duration.ofMinutes(2))
+                    .logRequests(true)
+                    .logResponses(true)
+                    .build()
+    );
 
     String getTavilyApiKey() {
         return DotEnvConfig.valueOf("TAVILY_API_KEY")
@@ -53,7 +62,8 @@ public class AdaptiveRagTest {
     @Test
     public void QuestionRewriterTest() {
 
-        String result = (new QuestionRewriter(chatModel)).apply("agent memory");
+        final var rewriter = new QuestionRewriter(model);
+        String result = rewriter.apply("agent memory");
         assertEquals("What is the role of memory in an agent's functioning?", result);
     }
 
@@ -63,7 +73,7 @@ public class AdaptiveRagTest {
         String openApiKey = DotEnvConfig.valueOf("OPENAI_API_KEY")
                 .orElseThrow( () -> new IllegalArgumentException("no APIKEY provided!"));
 
-        RetrievalGrader grader = new RetrievalGrader(chatModel);
+        RetrievalGrader grader = new RetrievalGrader(model);
 
         ChromaEmbeddingStore chroma = ChromaEmbeddingStore.builder()
                 .baseUrl("http://localhost:8000")
@@ -116,7 +126,7 @@ public class AdaptiveRagTest {
     @Test
     public void questionRouterTest() {
 
-        QuestionRouter qr = new QuestionRouter(chatModel);
+        QuestionRouter qr = new QuestionRouter(model);
 
         QuestionRouter.Type result = qr.apply( "What are the stock options?");
 
@@ -139,7 +149,7 @@ public class AdaptiveRagTest {
         List<String> docs = relevantDocs.matches().stream()
                                 .map( m -> m.embedded().text() )
                                 .collect(Collectors.toList());
-        Generation qr = new Generation(chatModel);
+        Generation qr = new Generation(model);
 
         String result = qr.apply( question, docs );
 

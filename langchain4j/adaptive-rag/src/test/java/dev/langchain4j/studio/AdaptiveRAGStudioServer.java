@@ -2,16 +2,61 @@ package dev.langchain4j.studio;
 
 import dev.langchain4j.DotEnvConfig;
 import dev.langchain4j.adaptiverag.AdaptiveRag;
-import jakarta.servlet.DispatcherType;
 import org.bsc.langgraph4j.CompileConfig;
 import org.bsc.langgraph4j.GraphRepresentation;
+import org.bsc.langgraph4j.StateGraph;
 import org.bsc.langgraph4j.checkpoint.MemorySaver;
 import org.bsc.langgraph4j.studio.LangGraphStudioServer;
+import org.bsc.langgraph4j.studio.agui.AGUILangGraphStudioAgent;
 import org.bsc.langgraph4j.studio.jetty.LangGraphStudioServer4Jetty;
+import org.bsc.langgraph4j.studio.jetty.agui.AGUILangGraphStudioServer4Jetty;
 
-import java.util.EnumSet;
+import java.util.concurrent.CompletableFuture;
 
 public class AdaptiveRAGStudioServer {
+
+
+    private CompletableFuture<Void> startLegacy(StateGraph<AdaptiveRag.State> app) throws Exception {
+        final var adaptiveRAG = LangGraphStudioServer.Instance.builder()
+                .title("ADAPTIVE RAG EXECUTOR")
+                .addInputStringArg("question")
+                .graph(app)
+                .compileConfig(CompileConfig.builder()
+                        .checkpointSaver(new MemorySaver())
+                        .build())
+                .build();
+
+
+        return LangGraphStudioServer4Jetty.builder()
+                .port(8081)
+                .instance( "adaptive_rag", adaptiveRAG )
+                .cors("http://localhost:1234")
+                .build()
+                .start();
+
+
+    }
+
+    private CompletableFuture<Void> start(StateGraph<AdaptiveRag.State> app) throws Exception {
+        final var agent = AGUILangGraphStudioAgent.builder()
+                .id("adaptive_rag")
+                .title("ADAPTIVE RAG EXECUTOR")
+                .addInputStringArg("question")
+                .stateGraph(app)
+                .compileConfig(CompileConfig.builder()
+                        .checkpointSaver(new MemorySaver())
+                        .build())
+                .build();
+
+        return AGUILangGraphStudioServer4Jetty.builder()
+                .port(8081)
+                .agent(agent)
+                .cors("http://localhost:1234")
+                .build()
+                .start();
+
+
+    }
 
     public static void main(String[] args) throws Exception {
 
@@ -33,23 +78,9 @@ public class AdaptiveRAGStudioServer {
                         .content()
         );
 
-        var adaptiveRAG = LangGraphStudioServer.Instance.builder()
-                .title("ADAPTIVE RAG EXECUTOR")
-                .addInputStringArg("question")
-                .graph(app)
-                .compileConfig(CompileConfig.builder()
-                        .checkpointSaver(new MemorySaver())
-                        .build())
-                .build();
+        final var studio = new AdaptiveRAGStudioServer();
 
-
-        LangGraphStudioServer4Jetty.builder()
-                .port(8080)
-                .instance( "adaptive_rag", adaptiveRAG )
-                .build()
-                .start()
-                .join();
-
+        studio.start(app).join();
 
     }
 

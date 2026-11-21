@@ -16,20 +16,20 @@ import static java.util.Objects.requireNonNull;
  * Class to grade answers based on whether they address a given question.
  * Implements the Function interface to take in Arguments and output a Score.
  */
-public record AnswerGrader(ChatModel chatModel) implements Function<AnswerGrader.Arguments,AnswerGrader.Score> {
+public record AnswerGrader(AdaptiveRag.Model model) implements Function<AnswerGrader.Arguments,AnswerGrader.Score> {
 
     public AnswerGrader {
 
-        requireNonNull(chatModel, "chatModel must not be null");
+        requireNonNull(model, "model must not be null");
     }
     /**
      * Binary score to assess answer addresses question.
      */
-    public static class Score {
+    record Score(
 
         @Description("Answer addresses the question, 'yes' or 'no'")
-        public String binaryScore;
-    }
+        String binaryScore
+    ) {};
 
     /**
      * Represents the arguments for a structured prompt, encapsulating both a user's question and an LLM-generated response.
@@ -67,7 +67,7 @@ public record AnswerGrader(ChatModel chatModel) implements Function<AnswerGrader
     @Override
     public Score apply(Arguments args) {
 
-        Service service = AiServices.create(Service.class, chatModel);
+        Service service = AiServices.create(Service.class, model.chatModel());
 
         Prompt prompt = StructuredPromptProcessor.toPrompt(args);
 

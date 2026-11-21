@@ -2,7 +2,11 @@ package dev.langchain4j.adaptiverag;
 
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.StreamingChatModel;
+import dev.langchain4j.model.decision.DecisionModel;
 import dev.langchain4j.model.ollama.OllamaChatModel;
+import dev.langchain4j.model.ollama.OllamaDecisionModel;
+import dev.langchain4j.model.ollama.OllamaStreamingChatModel;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import org.bsc.langgraph4j.*;
 import org.bsc.langgraph4j.state.AgentState;
@@ -56,7 +60,13 @@ public class AdaptiveRag {
 
     }
 
-    private final ChatModel chatModel;
+    public record Model(
+            ChatModel chatModel,
+            StreamingChatModel streamingChatModel,
+            DecisionModel decisionModel) {};
+
+
+    private final Model model;
     private final String tavilyApiKey;
     private ChromaStore chroma;
 
@@ -78,15 +88,29 @@ public class AdaptiveRag {
      */
     public AdaptiveRag( String tavilyApiKey) {
         this.tavilyApiKey   = Objects.requireNonNull(tavilyApiKey, "no TAVILY APIKEY provided!");
-        this.chatModel = OllamaChatModel.builder()
-                .baseUrl("http://localhost:11434")
-                .modelName( "qwen3.5" )
-                .timeout(Duration.ofMinutes(2))
-                .logRequests(true)
-                .logResponses(true)
-                .maxRetries(2)
-                .temperature(0.0)
-                .build();
+        this.model = new Model(
+                OllamaChatModel.builder()
+                    .baseUrl("http://localhost:11434")
+                    .modelName( "qwen3.5" )
+                    .timeout(Duration.ofMinutes(2))
+                    .logRequests(true)
+                    .logResponses(true)
+                    .maxRetries(2)
+                    .temperature(0.0)
+                    .build(),
+                OllamaStreamingChatModel.builder()
+                    .baseUrl("http://localhost:11434")
+                    .modelName( "qwen3.5" )
+                    .timeout(Duration.ofMinutes(2))
+                    .logRequests(true)
+                    .logResponses(true)
+                    .temperature(0.0)
+                    .build(),
+                OllamaDecisionModel.builder()
+                    .baseUrl("http://localhost:11434")
+                    .modelName("nimble")
+                    .build()
+    );
         // The ChromaStore instance is lazily initialized when accessed via the getChroma() method.
     }
 
@@ -103,7 +127,7 @@ public class AdaptiveRag {
     private Map<String,Object> retrieve( State state ) {
         log.debug("---RETRIEVE---");
 
-        String question = state.question();
+        final var question = state.question();
 
         EmbeddingSearchResult<TextSegment> relevant = this.getChroma().search( question );
 
@@ -123,10 +147,11 @@ public class AdaptiveRag {
     private Map<String,Object> generate( State state ) {
         log.debug("---GENERATE---");
 
-        String question = state.question();
-        List<String> documents = state.documents();
+        final var question = state.question();
+        final var documents = state.documents();
 
-        String generation = (new Generation(chatModel)).apply(question, documents); // service
+        final var generationService = new Generation(model);
+        final var generation = generationService.apply(question, documents); // service
 
         return Map.of("generation", generation);
     }
@@ -139,16 +164,16 @@ public class AdaptiveRag {
     private Map<String,Object> gradeDocuments( State state ) {
         log.debug("---CHECK DOCUMENT RELEVANCE TO QUESTION---");
 
-        String question = state.question();
+        final var question = state.question();
 
-        List<String> documents = state.documents();
+        final var documents = state.documents();
 
-        final RetrievalGrader grader = new RetrievalGrader( chatModel );
+        final var grader = new RetrievalGrader(model);
 
-        List<String> filteredDocs =  documents.stream()
+        final var filteredDocs =  documents.stream()
                 .filter( d -> {
-                    RetrievalGrader.Score score = grader.apply( new RetrievalGrader.Arguments(question, d ));
-                    boolean relevant = score.binaryScore.equals("yes");
+                    final var score = grader.apply( new RetrievalGrader.Arguments(question, d ));
+                    final var relevant = score.binaryScore.equals("yes");
                     if( relevant ) {
                         log.debug("---GRADE: DOCUMENT RELEVANT---");
                     }
@@ -172,7 +197,8 @@ public class AdaptiveRag {
 
         String question = state.question();
 
-        String betterQuestion = (new QuestionRewriter( chatModel )).apply( question );
+        final var questionRewriter = new QuestionRewriter(model);
+        final var betterQuestion = questionRewriter.apply( question );
 
         return Map.of( "question", betterQuestion );
     }
@@ -185,11 +211,12 @@ public class AdaptiveRag {
     private Map<String,Object> webSearch( State state ) {
         log.debug("---WEB SEARCH---");
 
-        String question = state.question();
+        final var question = state.question();
 
-        List<dev.langchain4j.rag.content.Content> result = (new WebSearchTool( tavilyApiKey )).apply(question);
+        final var tool = new WebSearchTool(tavilyApiKey);
+        final var result = tool.apply(question);
 
-        String webResult = result.stream()
+        final var webResult = result.stream()
                             .map( content -> content.textSegment().text() )
                             .collect(Collectors.joining("\n"));
 
@@ -204,9 +231,10 @@ public class AdaptiveRag {
     private String routeQuestion( State state  ) {
         log.debug("---ROUTE QUESTION---");
 
-        String question = state.question();
+        final var question = state.question();
 
-        QuestionRouter.Type source = (new QuestionRouter( chatModel )).apply( question );
+        final var questionRouter = new QuestionRouter(model);
+        final var source = questionRouter.apply( question );
         if( source == QuestionRouter.Type.web_search ) {
             log.debug("---ROUTE QUESTION TO WEB SEARCH---");
         }
@@ -246,16 +274,18 @@ public class AdaptiveRag {
         String generation = state.generation()
                 .orElseThrow( () -> new IllegalStateException( "generation is not set!" ) );
 
-        HallucinationGrader.Score score = (new HallucinationGrader( chatModel ))
+        final var hallucinationGrader = new HallucinationGrader(model);
+        HallucinationGrader.Score score = hallucinationGrader
                                             .apply( new HallucinationGrader.Arguments(documents, generation));
 
-        if(Objects.equals(score.binaryScore, "yes")) {
+        if(Objects.equals(score.binaryScore(), "yes")) {
             log.debug( "---DECISION: GENERATION IS GROUNDED IN DOCUMENTS---" );
             log.debug("---GRADE GENERATION vs QUESTION---");
 
-            AnswerGrader.Score score2 = (new AnswerGrader( chatModel ))
+            final var answerGrader = new AnswerGrader(model);
+            AnswerGrader.Score score2 = answerGrader
                                             .apply( new AnswerGrader.Arguments(question, generation) );
-            if( Objects.equals( score2.binaryScore, "yes") ) {
+            if( Objects.equals( score2.binaryScore(), "yes") ) {
                 log.debug( "---DECISION: GENERATION ADDRESSES QUESTION---" );
                 return "useful";
             }
