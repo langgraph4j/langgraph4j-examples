@@ -1,5 +1,7 @@
 package dev.langchain4j.adaptiverag;
 import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.decision.request.DecisionRequest;
+import dev.langchain4j.model.decision.request.YesNoQuestion;
 import dev.langchain4j.model.input.Prompt;
 import dev.langchain4j.model.input.structured.StructuredPrompt;
 import dev.langchain4j.model.input.structured.StructuredPromptProcessor;
@@ -25,7 +27,7 @@ public record AnswerGrader(AdaptiveRag.Model model) implements Function<AnswerGr
     /**
      * Binary score to assess answer addresses question.
      */
-    record Score(
+    public record Score(
 
         @Description("Answer addresses the question, 'yes' or 'no'")
         String binaryScore
@@ -34,29 +36,19 @@ public record AnswerGrader(AdaptiveRag.Model model) implements Function<AnswerGr
     /**
      * Represents the arguments for a structured prompt, encapsulating both a user's question and an LLM-generated response.
      */
-    @StructuredPrompt("User question: \n\n {{question}} \n\n LLM generation: {{generation}}")
+    @StructuredPrompt("""
+    You are a grader assessing whether an answer addresses and/or resolves a question.
+    User question:
+    
+    {{question}}
+    
+    LLM generation:
+    
+    {{generation}}
+    """)
     public record Arguments(
         String question,
         String generation) {}
-
-
-    /**
-     * Interface for service operations.
-     *
-     * @author [Your Name]
-     * @version 1.0
-     */
-    interface Service {
-        /**
-         * Evaluates if the provided user message addresses and/or resolves the given question.
-         *
-         * @param userMessage The user's input that needs to be evaluated.
-         * @return A binary score indicating whether the user message resolves the question ('yes') or not ('no').
-         */
-        @SystemMessage( "You are a grader assessing whether an answer addresses and/or resolves a question. \n\n" + 
-                        "Give a binary score 'yes' or 'no'. Yes, means that the answer resolves the question otherwise return 'no'")
-        Score invoke(String userMessage);
-    }
 
     /**
      * Applies the given arguments to generate a score using a language model.
@@ -67,11 +59,19 @@ public record AnswerGrader(AdaptiveRag.Model model) implements Function<AnswerGr
     @Override
     public Score apply(Arguments args) {
 
-        Service service = AiServices.create(Service.class, model.chatModel());
 
-        Prompt prompt = StructuredPromptProcessor.toPrompt(args);
+        final var prompt = StructuredPromptProcessor.toPrompt(args);
+        DecisionRequest request = DecisionRequest.builder()
+                .input(prompt.text())
+                .question("is_valid_answer", YesNoQuestion.from("""
+                        Does the answer resolve the question?.
+                        """))
+                .build();
 
-        return service.invoke(prompt.text());
+        return model.decisionModel().decideAsync(request)
+                .thenApply( response -> new Score(
+                        response.yesNo("is_valid_answer").isYes(.6) ? "yes" : "no" ))
+                .join();
     }
 
 }

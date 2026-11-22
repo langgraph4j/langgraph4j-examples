@@ -4,6 +4,7 @@ import dev.langchain4j.DotEnvConfig;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.ollama.OllamaChatModel;
+import dev.langchain4j.model.ollama.OllamaDecisionModel;
 import dev.langchain4j.model.ollama.OllamaStreamingChatModel;
 import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
 import dev.langchain4j.rag.content.Content;
@@ -51,6 +52,10 @@ public class AdaptiveRagTest {
                     .timeout(Duration.ofMinutes(2))
                     .logRequests(true)
                     .logResponses(true)
+                    .build(),
+            OllamaDecisionModel.builder()
+                    .baseUrl("http://localhost:11434")
+                    .modelName("nimble")
                     .build()
     );
 
@@ -63,7 +68,7 @@ public class AdaptiveRagTest {
     public void QuestionRewriterTest() {
 
         final var rewriter = new QuestionRewriter(model);
-        String result = rewriter.apply("agent memory");
+        String result = rewriter.apply("agent memory").join();
         assertEquals("What is the role of memory in an agent's functioning?", result);
     }
 
@@ -128,11 +133,11 @@ public class AdaptiveRagTest {
 
         QuestionRouter qr = new QuestionRouter(model);
 
-        QuestionRouter.Type result = qr.apply( "What are the stock options?");
+        QuestionRouter.Type result = qr.apply( "What are the stock options?").join();
 
         assertEquals( QuestionRouter.Type.web_search, result );
 
-        result = qr.apply( "agent memory?");
+        result = qr.apply( "agent memory?").join();
 
         assertEquals( QuestionRouter.Type.vectorstore, result );
     }
@@ -151,7 +156,7 @@ public class AdaptiveRagTest {
                                 .collect(Collectors.toList());
         Generation qr = new Generation(model);
 
-        String result = qr.apply( question, docs );
+        String result = qr.apply( question, docs ).join();
 
         System.out.println( result );
     }

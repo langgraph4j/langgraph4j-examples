@@ -1,6 +1,10 @@
 package dev.langchain4j.adaptiverag;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.decision.request.ChoiceQuestion;
+import dev.langchain4j.model.decision.request.DecisionRequest;
+import dev.langchain4j.model.decision.request.YesNoQuestion;
+import dev.langchain4j.model.decision.response.DecisionResponse;
 import dev.langchain4j.model.input.Prompt;
 import dev.langchain4j.model.input.structured.StructuredPrompt;
 import dev.langchain4j.model.input.structured.StructuredPromptProcessor;
@@ -44,27 +48,21 @@ public record HallucinationGrader(AdaptiveRag.Model model) implements Function<H
      * including a list of documents and a generated language model response (LLM).
      * </p>
      */
-    @StructuredPrompt("Set of facts: \\n\\n {{documents}} \\n\\n LLM generation: {{generation}}")
+    @StructuredPrompt("""
+    You are a grader assessing whether an LLM generation is grounded in / supported by a set of retrieved facts. 
+    Set of facts:
+    
+    {{documents}}
+    
+    LLM generation: 
+    
+    {{generation}}
+    
+    """)
     public record Arguments(
         List<String> documents,
         String generation ) {}
 
-    /**
-     * Interface for service operations.
-     */
-    interface Service {
-
-        /**
-         * Calculates the grounding score for a given user message based on whether it is grounded in/out supported by the retrieved facts.
-         *
-         * @param userMessage The user's message to be evaluated.
-         * @return A binary score 'yes' or 'no', indicating if the answer is grounded in/supported by the set of facts.
-         */
-        @SystemMessage(
-                "You are a grader assessing whether an LLM generation is grounded in / supported by a set of retrieved facts. \n" +
-                "Give a binary score 'yes' or 'no'. 'Yes' means that the answer is grounded in / supported by the set of facts.")
-        TokenStream invoke(String userMessage);
-    }
 
     /** Applies the provided arguments to a chat language model and returns the score. Uses OpenAI's GPT-3.5-Turbo model with specified settings. Logs requests and responses, retries twice, and has a max token limit of 2000. 
      * @param args The arguments to be applied.
@@ -72,25 +70,18 @@ public record HallucinationGrader(AdaptiveRag.Model model) implements Function<H
     @Override
     public Score apply(Arguments args) {
 
+        final var prompt = StructuredPromptProcessor.toPrompt(args);
+        DecisionRequest request = DecisionRequest.builder()
+                .input(prompt.text())
+                .question("is_valid_answer", YesNoQuestion.from("""
+                        Is the answer is grounded in / supported by the set of facts.
+                        """))
+                .build();
 
-        final var grader = AiServices.create(Service.class, model.streamingChatModel());
-
-        Prompt prompt = StructuredPromptProcessor.toPrompt(args);
-
-        final var tokenStream = grader.invoke(prompt.text());
-
-        final var futureResponse = new CompletableFuture<ChatResponse>();
-        tokenStream
-                .onError(futureResponse::completeExceptionally)
-                .onCompleteResponse(futureResponse::complete)
-                .start();
-
-        return futureResponse
-                .thenApply( r -> r.aiMessage().text() )
-                .thenApply( text -> {
-                    return new Score("yes");
-                })
-                .join();
+        return model.decisionModel().decideAsync(request)
+                .thenApply( response -> new Score(
+                        response.yesNo("is_valid_answer").isYes(.6) ? "yes" : "no" ))
+                        .join();
     }
 
 }

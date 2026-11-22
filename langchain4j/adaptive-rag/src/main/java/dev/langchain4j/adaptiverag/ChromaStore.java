@@ -7,6 +7,7 @@ import dev.langchain4j.model.ollama.OllamaEmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
+import dev.langchain4j.store.embedding.chroma.ChromaApiVersion;
 import dev.langchain4j.store.embedding.chroma.ChromaEmbeddingStore;
 import java.time.Duration;
 
@@ -26,14 +27,22 @@ public final class ChromaStore {
     public ChromaStore() {
 
         this.chroma = ChromaEmbeddingStore.builder()
+                .apiVersion(ChromaApiVersion.V2)
                 .baseUrl("http://localhost:8000")
                 .collectionName("rag-chroma")
                 .timeout(Duration.ofMinutes(2))
-                .build();
+                .   build();
 
+        this.embeddingModel = OpenAiEmbeddingModel.builder()
+                .apiKey(System.getenv("OPENAI_API_KEY"))
+                .modelName("text-embedding-3-small")
+                .build();
+/*
         this.embeddingModel = OllamaEmbeddingModel.builder()
+                .baseUrl("http://localhost:11434")
                 .modelName("qwen-3.5")
                 .build();
+ */
     }
 
     /**

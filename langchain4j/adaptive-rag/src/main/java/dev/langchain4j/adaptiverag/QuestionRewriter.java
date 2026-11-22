@@ -1,12 +1,14 @@
 package dev.langchain4j.adaptiverag;
-import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.input.Prompt;
 import dev.langchain4j.model.input.PromptTemplate;
-import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.SystemMessage;
-import java.time.Duration;
+import dev.langchain4j.service.TokenStream;
+import org.bsc.langgraph4j.LG4JLoggable;
+
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 import static java.util.Objects.requireNonNull;
@@ -16,7 +18,7 @@ import static java.util.Objects.requireNonNull;
  * It uses an AI language model to rephrase input questions based on semantic intent and meaning.
  *
  */
-public record QuestionRewriter(AdaptiveRag.Model model) implements Function<String, String> {
+public record QuestionRewriter(AdaptiveRag.Model model) implements Function<String, CompletableFuture<String>>, LG4JLoggable {
 
     public QuestionRewriter {
         requireNonNull(model, "model must not be null");
@@ -27,7 +29,7 @@ public record QuestionRewriter(AdaptiveRag.Model model) implements Function<Stri
      * <p>This interface provides a method to invoke the language model with a given question,
      * aiming to rephrase it into an optimized format for vector store retrieval.</p>
      */
-    interface LLMService {
+    interface Service {
 
         /**
          * Converts an input question to a better version optimized for vector store retrieval.
@@ -38,13 +40,8 @@ public record QuestionRewriter(AdaptiveRag.Model model) implements Function<Stri
         @SystemMessage(
                 "You a question re-writer that converts an input question to a better version that is optimized \n" +
                 "for vectorstore retrieval. Look at the input and try to reason about the underlying semantic intent / meaning.")
-        String invoke(String question);
+        TokenStream invoke(String question);
     }
-
-
-//    private QuestionRewriter( String openApiKey ) {
-//        this.openApiKey = openApiKey;
-//    }
 
     /**
     * Applies a natural language processing pipeline to improve a given question.
@@ -54,15 +51,31 @@ public record QuestionRewriter(AdaptiveRag.Model model) implements Function<Stri
     * @return A string representing the improved question.
     */
     @Override
-    public String apply(String question) {
+    public CompletableFuture<String> apply(String question) {
 
-        LLMService service = AiServices.create(LLMService.class, model.chatModel());
+        final var template = PromptTemplate.from("""
+        Here is the initial question:
+        
+        {{question}}
+        
+        Formulate an improved question.
+        """);
 
-        PromptTemplate template = PromptTemplate.from("Here is the initial question: \n\n {{question}} \n Formulate an improved question.");
+        final var prompt = template.apply( Map.of( "question", question ) );
 
-        Prompt prompt = template.apply( Map.of( "question", question ) );
+        final var service = AiServices.create(Service.class, model.streamingChatModel());
+        final var tokenStream = service.invoke( prompt.text() );
 
-        return service.invoke( prompt.text() );
+        CompletableFuture<ChatResponse> futureResponse = new CompletableFuture<>();
+        tokenStream
+                .onPartialResponse( r -> log.info("Partial response: {}", r) )
+                .onError(futureResponse::completeExceptionally)
+                .onCompleteResponse(futureResponse::complete)
+                .start();
+
+        return futureResponse
+                .thenApply( r -> r.aiMessage().text() );
+
     }
 
 
