@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-bundle/
+.env
+*.log
+target/
+
+bun.lock
+package-lock.json
