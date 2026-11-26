@@ -67,7 +67,6 @@
 
   <modules>
 
-    <module>codex-sdk/java-client</module>
     <module><![CDATA[reference/agent-q&a]]></module>
     <module>reference/subgraph-interruption</module>
 
