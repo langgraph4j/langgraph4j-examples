@@ -22,6 +22,7 @@
 
 ### Integrated with [Spring AI]
 
+* [2nd Brain OKF](spring-ai/2nd-brain-okf)
 * [A2A Server implementation by A2A4j](spring-ai/a2a-server-implby-a2a4j)
 * [Agent Handoff](spring-ai/agents-handoff)
 * [Agent using MCP](spring-ai/mcp-client-agent)
