@@ -110,7 +110,10 @@ file holds only the body, so content that starts with a `---` fence is
 refused. `--set` refuses `created`, `modified`, dotted keys, and keys whose
 value is a mapping. The new content is checked before it is written: on a
 failure edit exits 1 and the node, `log.md`, and `index.md` stay as they
-were. `node new` takes `--body-file` too.
+were. `node new` takes `--body-file`, `--set`, and `--source` too, so one
+call writes the whole node. `tags=a,b` and `aliases=a,b` write lists. Each
+`--source resource=<url>,id=<id>,title=<title>` writes one `sources` entry
+(§5.1), and together they replace the list.
 
 ## Start nodes from a type template
 
