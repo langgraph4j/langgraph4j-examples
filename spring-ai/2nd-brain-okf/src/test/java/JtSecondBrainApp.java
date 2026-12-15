@@ -62,13 +62,14 @@ public class JtSecondBrainApp {
                 .use();
 
         if( articleLink!=null && !articleLink.isEmpty()) {
+            final var knowledgeBundlePath = Paths.get(System.getProperty("user.home"), "knowledge-bundle-001");
             final var instructions = """
-                        Add article from link "%s" to the knowledge  bundle "knowledge-bundle-001"
+                        Add article from link "%s" to the knowledge bundle "%s"
                         
                         * the type is 'article' 
                         * add link as 'source' 
                         * use `agent-reviewer` to get article summary and at least 3 tags representing the content of the article  
-                        """.formatted(articleLink);
+                        """.formatted(articleLink, knowledgeBundlePath);
                     ;
 
             final var agent = agent$.value().get();
